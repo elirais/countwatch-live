@@ -1,14 +1,23 @@
-import { run } from "./feed.ts";
-import { io } from "./http.ts";
-import { WIKIS } from "./wikis.ts";
+// CountWatch Live Worker (ADR 0066 in elirais/Magnum): the cron keeps the Wikipedia reader running; GET /status shows it.
+import { WikiReader } from "./wiki-reader.ts";
 
-type Env = { COUNTWATCH_API_KEY: string };
+export { WikiReader };
+
+interface Env {
+  WIKI: DurableObjectNamespace<WikiReader>;
+}
+
+const reader = (env: Env) => env.WIKI.get(env.WIKI.idFromName("wiki"));
 
 export default {
-  async scheduled(event, env) {
-    if (!env.COUNTWATCH_API_KEY) throw new Error("COUNTWATCH_API_KEY is not set");
-    // The newest edits need a few seconds to reach the list. CountWatch checks a minute after each 5-minute mark.
-    await io.sleep(15_000);
-    await run(WIKIS, env.COUNTWATCH_API_KEY, event.scheduledTime, io);
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (req.method === "GET" && url.pathname === "/status") {
+      return Response.json(await reader(env).status(), { headers: { "cache-control": "no-store" } });
+    }
+    return new Response("Not found", { status: 404 });
+  },
+  async scheduled(_c: ScheduledController, env: Env): Promise<void> {
+    await reader(env).ensure();
   },
 } satisfies ExportedHandler<Env>;
