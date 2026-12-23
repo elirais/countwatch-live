@@ -1,32 +1,47 @@
 # countwatch-live
 
-Sends the number of human edits on 11 Wikipedias to [CountWatch](https://countwatch.com), which alerts when a wiki
-spikes, drops or goes silent. Counts only: no names, no titles, no users.
+CountWatch Live: public data watched by [CountWatch](https://countwatch.com) as an ordinary customer. It is a test of the
+product end to end and the source of the charts we post. Decisions: ADR 0066 in `elirais/Magnum`.
 
-It is one Cloudflare Worker that runs every 5 minutes. Each run reads the last hour of
-[recent changes](https://www.mediawiki.org/wiki/API:RecentChanges) again and sends each 5-minute total with `set`, so a
-repeat counts nothing twice and a missed run is filled by the next one. There is no database. A wiki that does not
-answer is left out of that run, never sent as 0.
+## What runs
 
-The first feed (en, de, fr, es, ja, ru, it, zh, pt and he, human and bot) is a different Worker and keeps running. This
-one has its own name, so a deploy does not replace it.
+- **Wikipedia edits (SR-1).** One Durable Object reads the Wikimedia
+  [EventStreams](https://stream.wikimedia.org/v2/stream/recentchange) `recentchange` stream. It counts edits and new
+  pages per 5-minute window, **by each edit's own time**, for 21 Wikipedias: 31 watches, metric `wiki_edits`, tags `wiki` and
+  `editor`. Ten (en, de, fr, es, ja, ru, it, zh, pt, he) are split into human and bot edits; eleven (nl, uk, pl, ca, tr,
+  ar, fa, id, sv, cs, ko) have human edits only, each in its own time zone. The list is in `src/config.ts`.
+- A wiki added later is counted from where the stream stood at the deploy. Its earlier windows are missing, never zeros.
+- Every cycle reads until 20 s after the next 5-minute boundary, then sends the closed windows to
+  `POST /v1/ingest` as totals (`set`), zeros included. It resends the last 30 minutes, so late events land in their
+  own window, and every window CountWatch has not accepted yet, back to 5 h 50 min.
+- It resumes the stream from the last event id. If the stream could not resume, the windows in between stay
+  **missing**; they are never sent as zeros. A stuck stream sends nothing, so CountWatch raises Silence.
+- A cron every 5 minutes re-arms the reader's alarm if it is missing.
+- `GET /status` shows the stream position, the last read and the last flush. It shows no counts and no secrets.
 
-## Put it live
+- **Wikipedia history (SR-2).** **Actions → history** (or `npm run import:wiki` on your own computer) fetches the last
+  30 days of the eleven human-only wikis from each wiki's recent-changes API, one request at a time, and imports them with
+  `POST /v1/import` (5-minute counts, zeros included). The first ten were imported on 1 November. Other wikis:
+  `--wikis enwiki,hewiki`. Count only, send nothing: `--dry-run`. The counts are saved in `.history/`.
 
-1. In CountWatch, open the CountWatch Live account and make a **write** key: **Settings → API keys**.
-2. In this repository, open **Settings → Secrets and variables → Actions** and add three secrets:
-   - `COUNTWATCH_API_KEY`: that write key.
-   - `CLOUDFLARE_API_TOKEN`: a Cloudflare token made from the template **Edit Cloudflare Workers**.
-   - `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account id.
-3. **Actions → deploy → Run workflow.** The first counts arrive within 5 minutes.
-4. **Actions → history → Run workflow**, once, after the first counts. It imports about 30 days, so CountWatch knows
-   each wiki's usual level the same day.
+## Set up (once)
 
-## Change the wikis
+1. Showcase account on countwatch.com (Pro). Its sign-in address goes in CountWatch's `INTERNAL_EMAILS` secret, not in
+   this repository.
+2. Write key, from this folder, signed in as the showcase account:
+   `npx countwatch init --print | npx wrangler secret put COUNTWATCH_API_KEY`
+3. In **Settings → Secrets and variables → Actions**, add two repository secrets: `CLOUDFLARE_API_TOKEN` (Cloudflare's
+   template **Edit Cloudflare Workers**) and `COUNTWATCH_API_KEY` (a write key of the showcase account, for the history).
 
-Edit `src/wikis.ts`, run `npm run check`, deploy, then run `history` with the new languages.
+## Add wikis
 
-## Check it
+1. Add them to `HUMAN_WIKIS` in `src/config.ts`, run `npm run check`, and merge to `main`.
+2. **Actions → deploy → Run workflow.** The reader goes on where it stopped, and the Worker keeps its own key.
+3. After the first counts arrive, **Actions → history**, with only the new wikis.
 
-`npm run check` runs the types, the tests and a build. In Cloudflare, a run that could not read a wiki or send its counts
-shows as failed, with the reason, in the Worker's logs.
+## Develop
+
+- `npm run check`: typecheck and tests. The cycle (`src/cycle.ts`) has no Cloudflare imports, so it is tested in Node
+  with a fake stream, a fake clock and a fake CountWatch.
+- Every step's PR ends with its **product notes** (`PRODUCT-NOTES.md`): what in CountWatch got in the way, with
+  evidence. Each real note becomes a task in `elirais/Magnum`. Nothing is worked around here.

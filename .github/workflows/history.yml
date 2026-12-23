@@ -1,16 +1,18 @@
-# Press Run workflow once, after the first deploy: it imports about 30 days of past edits. Safe to run again.
+# Run once after a deploy that adds wikis (Actions → history → Run workflow): imports about 30 days of past edits. Safe to
+# run again: an import never touches counts that arrived live. Needs the repository secret COUNTWATCH_API_KEY.
 name: history
 on:
   workflow_dispatch:
     inputs:
       wikis:
-        description: "Only these languages, with spaces between (empty: all)"
+        description: "Only these, for example plwiki,nlwiki (empty: all the human-only wikis)"
         required: false
         type: string
 permissions:
   contents: read
 concurrency:
   group: history
+  cancel-in-progress: false
 jobs:
   history:
     if: github.ref == 'refs/heads/main'
@@ -19,10 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24 }
+        with:
+          node-version: 24
       - env:
           COUNTWATCH_API_KEY: ${{ secrets.COUNTWATCH_API_KEY }}
           ONLY: ${{ inputs.wikis }}
         run: |
-          read -ra langs <<< "$ONLY"
-          node scripts/history.ts "${langs[@]}"
+          if [ -z "$COUNTWATCH_API_KEY" ]; then echo "::error::The secret COUNTWATCH_API_KEY is missing"; exit 1; fi
+          node scripts/import-wiki.ts ${ONLY:+--wikis "$ONLY"}
