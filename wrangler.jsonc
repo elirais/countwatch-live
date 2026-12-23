@@ -1,0 +1,10 @@
+{
+  // Its own name on purpose: a deploy with the name of the first feed would replace it.
+  "name": "countwatch-live-more-wikis",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "observability": { "enabled": true }
+}
