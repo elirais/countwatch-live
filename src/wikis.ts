@@ -1,6 +1,7 @@
 /** The Wikipedias this feed follows: human edits only. `tz` is where most of its editors live, so CountWatch learns
  * the hours of their day. The first feed already sends en, de, fr, es, ja, ru, it, zh, pt and he: never add those here
- * while it runs, or both would write the same watch. */
+ * while it runs, or both would write the same watch. Left out as too small (under 100 edits an hour, 23 Dec 2026):
+ * vi, fi, hu, no. */
 export const WIKIS = [
   { lang: "pl", tz: "Europe/Warsaw" },
   { lang: "nl", tz: "Europe/Amsterdam" },
@@ -10,13 +11,9 @@ export const WIKIS = [
   { lang: "sv", tz: "Europe/Stockholm" },
   { lang: "ko", tz: "Asia/Seoul" },
   { lang: "tr", tz: "Europe/Istanbul" },
-  { lang: "vi", tz: "Asia/Ho_Chi_Minh" },
   { lang: "id", tz: "Asia/Jakarta" },
   { lang: "cs", tz: "Europe/Prague" },
-  { lang: "fi", tz: "Europe/Helsinki" },
-  { lang: "hu", tz: "Europe/Budapest" },
   { lang: "ca", tz: "Europe/Madrid" },
-  { lang: "no", tz: "Europe/Oslo" },
 ] as const;
 
 export type Wiki = { lang: string; tz: string };

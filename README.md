@@ -1,6 +1,6 @@
 # countwatch-live
 
-Sends the number of human edits on 15 Wikipedias to [CountWatch](https://countwatch.com), which alerts when a wiki
+Sends the number of human edits on 11 Wikipedias to [CountWatch](https://countwatch.com), which alerts when a wiki
 spikes, drops or goes silent. Counts only: no names, no titles, no users.
 
 It is one Cloudflare Worker that runs every 5 minutes. Each run reads the last hour of
